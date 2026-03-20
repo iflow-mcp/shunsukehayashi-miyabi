@@ -5,6 +5,9 @@
  * CoordinatorAgent経由で各専門Agentを実行
  */
 
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import chalk from 'chalk';
 import ora from 'ora';
 import Table from 'cli-table3';
@@ -164,6 +167,99 @@ async function getCurrentRepo(): Promise<{ owner: string; name: string } | null>
 
 
 /**
+ * Issue本文からファイルパスを抽出
+ */
+function extractRelatedFiles(text: string): string[] {
+  const patterns = [
+    /(?:^|\s)`([a-zA-Z0-9_\-/.]+\.[a-zA-Z]{1,5})`/gm,  // `path/to/file.ts`
+    /(?:^|\s)(src\/[a-zA-Z0-9_\-/.]+\.[a-zA-Z]{1,5})/gm,  // src/path/to/file.ts
+    /(?:^|\s)(packages\/[a-zA-Z0-9_\-/.]+\.[a-zA-Z]{1,5})/gm,  // packages/path/to/file.ts
+  ];
+
+  const files = new Set<string>();
+  for (const pattern of patterns) {
+    let match;
+    while ((match = pattern.exec(text)) !== null) {
+      const file = match[1];
+      if (file && !file.startsWith('http') && !file.includes('node_modules')) {
+        files.add(file);
+      }
+    }
+  }
+  return [...files];
+}
+
+/**
+ * ストレージディレクトリからAgent別の実行履歴を取得
+ */
+function getAgentExecutionHistory(agentType: string): { count: number; lastTimestamp: string | null } {
+  const storageDir = path.join(os.homedir(), '.miyabi', 'storage');
+  let count = 0;
+  let lastTimestamp: string | null = null;
+
+  // Agent type to output file mapping
+  const agentFileMap: Record<string, string> = {
+    codegen: 'codegen-output.json',
+    review: 'review-output.json',
+  };
+
+  const targetFile = agentFileMap[agentType];
+
+  try {
+    if (!fs.existsSync(storageDir)) {
+      return { count: 0, lastTimestamp: null };
+    }
+
+    // Scan all repo directories
+    const repoDirs = fs.readdirSync(storageDir).filter((name: string) => {
+      const fullPath = path.join(storageDir, name);
+      return fs.statSync(fullPath).isDirectory();
+    });
+
+    for (const repoDir of repoDirs) {
+      const repoPath = path.join(storageDir, repoDir);
+      const issueDirs = fs.readdirSync(repoPath).filter((name: string) => {
+        return name.startsWith('issue-') && fs.statSync(path.join(repoPath, name)).isDirectory();
+      });
+
+      for (const issueDir of issueDirs) {
+        const issuePath = path.join(repoPath, issueDir);
+
+        if (targetFile) {
+          // Check for specific agent output file
+          const filePath = path.join(issuePath, targetFile);
+          if (fs.existsSync(filePath)) {
+            count++;
+            const stat = fs.statSync(filePath);
+            const mtime = stat.mtime.toISOString();
+            if (!lastTimestamp || mtime > lastTimestamp) {
+              lastTimestamp = mtime;
+            }
+          }
+        } else {
+          // For agents without output files, count issue directories as proxy
+          const files = fs.readdirSync(issuePath);
+          if (files.length > 0) {
+            count++;
+            for (const file of files) {
+              const stat = fs.statSync(path.join(issuePath, file));
+              const mtime = stat.mtime.toISOString();
+              if (!lastTimestamp || mtime > lastTimestamp) {
+                lastTimestamp = mtime;
+              }
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // Storage access error - return empty
+  }
+
+  return { count, lastTimestamp };
+}
+
+/**
  * Parse issue number from string (handles both "#9" and "9" formats)
  * Fixes: Issue #155 - Water Spider Auto mode: parseInt("#9") returns NaN
  * @param issueInput - Issue number as string (e.g., "9" or "#9")
@@ -300,7 +396,7 @@ export async function runAgent(
             repository: repo,
             owner,
             baseBranch: 'main',
-            relatedFiles: [], // TODO: 関連ファイル自動検出
+            relatedFiles: extractRelatedFiles(requirements),
           },
           language: 'typescript', // デフォルトはTypeScript
         };
@@ -337,7 +433,7 @@ export async function runAgent(
           // Convert PR files to GeneratedFile format
           const files = prFilesResponse.data.map((file: any) => ({
             path: file.filename,
-            content: '', // TODO: Fetch file content from PR
+            content: file.patch || '', // Use patch diff as content
             action: (file.status === 'added' ? 'create' :
                     file.status === 'removed' ? 'delete' : 'modify'),
           }));
@@ -500,21 +596,32 @@ export async function agentStatus(agentName?: AgentType): Promise<void> {
     ],
   });
 
-  // TODO: 実際の状態取得を実装
-  const mockData = [
-    ['coordinator', '✅ 稼働中', '2分前', '15回'],
-    ['codegen', '💤 待機中', '10分前', '8回'],
-    ['review', '✅ 稼働中', '30秒前', '12回'],
-    ['issue', '✅ 稼働中', '1分前', '20回'],
-    ['pr', '💤 待機中', '15分前', '5回'],
-    ['deploy', '✅ 稼働中', '3分前', '7回'],
-  ];
+  // Read execution history from storage
+  const agents: AgentType[] = agentName
+    ? [agentName]
+    : ['coordinator', 'codegen', 'review', 'issue', 'pr', 'deploy'] as AgentType[];
 
-  if (agentName) {
-    const filtered = mockData.filter(row => row[0] === agentName);
-    filtered.forEach(row => table.push(row));
-  } else {
-    mockData.forEach(row => table.push(row));
+  for (const agent of agents) {
+    const history = getAgentExecutionHistory(agent);
+    const runCount = history.count;
+
+    let lastRun = '未実行';
+    let status = '💤 待機中';
+
+    if (runCount > 0 && history.lastTimestamp) {
+      const lastTime = new Date(history.lastTimestamp);
+      const diffMs = Date.now() - lastTime.getTime();
+      const diffMin = Math.floor(diffMs / 60000);
+
+      if (diffMin < 1) lastRun = '1分未満';
+      else if (diffMin < 60) lastRun = `${diffMin}分前`;
+      else if (diffMin < 1440) lastRun = `${Math.floor(diffMin / 60)}時間前`;
+      else lastRun = `${Math.floor(diffMin / 1440)}日前`;
+
+      status = diffMin < 5 ? '✅ 稼働中' : '💤 待機中';
+    }
+
+    table.push([agent, status, lastRun, `${runCount}回`]);
   }
 
   console.log(table.toString());
@@ -600,8 +707,18 @@ export function registerAgentCommand(program: Command): void {
     .command('status [agent-name]')
     .description('Agent実行状態確認')
     .option('--json', 'JSON形式で出力')
-    .action(async (agentName: string | undefined, _options: { json?: boolean }) => {
-      // TODO: Implement JSON output
+    .action(async (agentName: string | undefined, options: { json?: boolean }) => {
+      if (isJsonMode() || options.json) {
+        const agents: AgentType[] = agentName
+          ? [agentName as AgentType]
+          : ['coordinator', 'codegen', 'review', 'issue', 'pr', 'deploy'] as AgentType[];
+        const statuses = agents.map(agent => {
+          const history = getAgentExecutionHistory(agent);
+          return { agent, runCount: history.count, hasHistory: history.count > 0 };
+        });
+        outputSuccess({ agents: statuses }, 'Agent status retrieved');
+        return;
+      }
       await agentStatus(agentName as AgentType | undefined);
     });
 }

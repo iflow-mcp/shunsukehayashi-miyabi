@@ -183,8 +183,53 @@ async function convertToIssue(
     return;
   }
 
-  // TODO: 実際のGitHub Issue作成を実装
-  console.log(chalk.green(`✅ Issue作成: ${todo.description}`));
+  try {
+    const { Octokit } = await import('@octokit/rest');
+    const token = process.env.GITHUB_TOKEN;
+    if (!token) {
+      console.log(chalk.yellow(`⚠️ GITHUB_TOKEN未設定: ${todo.description} (スキップ)`));
+      return;
+    }
+
+    const octokit = new Octokit({ auth: token });
+
+    // Extract owner/repo from git remote
+    const { execSync } = await import('child_process');
+    const remoteUrl = execSync('git config --get remote.origin.url', { encoding: 'utf-8' }).trim();
+    const match = remoteUrl.match(/github\.com[:/]([^/]+)\/(.+?)(\.git)?$/);
+    if (!match) {
+      console.log(chalk.yellow(`⚠️ GitHub remote未検出: ${todo.description} (スキップ)`));
+      return;
+    }
+    const [, owner, repo] = match;
+
+    const priorityLabel = todo.priority <= 2 ? 'priority:high' : todo.priority <= 3 ? 'priority:medium' : 'priority:low';
+    const typeLabel = todo.type.toLowerCase();
+
+    const { data } = await octokit.issues.create({
+      owner,
+      repo,
+      title: `[${todo.type}] ${todo.description}`,
+      body: [
+        `## ${todo.type} コメントから自動作成`,
+        '',
+        `**ファイル**: \`${todo.file}:${todo.line}\``,
+        `**優先度**: ${todo.priority}`,
+        '',
+        '### コンテキスト',
+        '```',
+        todo.context || '',
+        '```',
+        '',
+        `> 自動生成: \`miyabi todos --auto-issue\``,
+      ].join('\n'),
+      labels: [typeLabel, priorityLabel],
+    });
+
+    console.log(chalk.green(`✅ Issue #${data.number} 作成: ${todo.description}`));
+  } catch (error) {
+    console.log(chalk.red(`❌ Issue作成失敗: ${(error as Error).message}`));
+  }
 }
 
 /**

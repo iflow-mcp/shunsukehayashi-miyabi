@@ -165,6 +165,64 @@ export class GitHubClient {
   }
 
   /**
+   * Create a comment on a GitHub Issue
+   */
+  async createIssueComment(
+    owner: string,
+    repo: string,
+    issueNumber: number,
+    body: string
+  ): Promise<{ id: number; url: string }> {
+    if (this.debug) {
+      console.log(`[GitHubClient] Creating comment on issue #${issueNumber}`);
+    }
+
+    const { data } = await this.octokit.rest.issues.createComment({
+      owner,
+      repo,
+      issue_number: issueNumber,
+      body,
+    });
+
+    return { id: data.id, url: data.html_url };
+  }
+
+  /**
+   * List open issues with optional label filter
+   */
+  async listIssues(
+    owner: string,
+    repo: string,
+    options: { labels?: string; state?: 'open' | 'closed' | 'all'; perPage?: number } = {}
+  ): Promise<Issue[]> {
+    if (this.debug) {
+      console.log(`[GitHubClient] Listing issues for ${owner}/${repo}`);
+    }
+
+    const { data } = await this.octokit.rest.issues.listForRepo({
+      owner,
+      repo,
+      state: options.state || 'open',
+      labels: options.labels,
+      per_page: options.perPage || 30,
+    });
+
+    return data
+      .filter(item => !item.pull_request) // Exclude PRs
+      .map(item => ({
+        number: item.number,
+        title: item.title,
+        body: item.body || '',
+        state: item.state as 'open' | 'closed',
+        labels: item.labels.map((l: any) => typeof l === 'string' ? l : l.name || ''),
+        assignee: item.assignee?.login,
+        createdAt: item.created_at,
+        updatedAt: item.updated_at,
+        url: item.html_url,
+      }));
+  }
+
+  /**
    * Clear the cache
    */
   clearCache(): void {

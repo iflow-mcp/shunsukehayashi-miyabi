@@ -248,9 +248,21 @@ export class AgentRegistry {
       return undefined;
     }
 
-    // Return first compatible agent
-    // TODO: Implement more sophisticated selection (e.g., based on success rate, load)
-    return compatibleAgents[0];
+    // Select based on success rate (higher rate = more likely selected)
+    if (compatibleAgents.length === 1) {
+      return compatibleAgents[0];
+    }
+
+    const weighted = compatibleAgents.map(agent => {
+      const metrics = agent.getMetrics?.();
+      const successRate = metrics?.successRate ?? 0.5;
+      const loadFactor = this.getAgentRunningTaskCount(agent) === 0 ? 1.0 : 0.3;
+      return { agent, weight: successRate * loadFactor };
+    });
+
+    // Sort by weight descending, pick the best
+    weighted.sort((a, b) => b.weight - a.weight);
+    return weighted[0].agent;
   }
 
   /**

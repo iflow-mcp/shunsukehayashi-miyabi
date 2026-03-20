@@ -8,6 +8,8 @@
  * - Progress tracking
  */
 
+import { GitHubClient } from '../utils/github-client';
+
 export interface Task {
   id: string;
   type: 'issue' | 'pr' | 'refactor' | 'test' | 'doc';
@@ -50,11 +52,57 @@ export class TaskOrchestrator {
   /**
    * Load tasks from GitHub Issues
    */
-  async loadTasksFromIssues(): Promise<Task[]> {
-    // TODO: Integrate with GitHub Issues API
-    // For now, return empty array
+  async loadTasksFromIssues(githubToken?: string): Promise<Task[]> {
     console.log('[TaskOrchestrator] Loading tasks from GitHub Issues...');
-    return [];
+
+    if (!githubToken) {
+      console.log('[TaskOrchestrator] No GitHub token provided, skipping issue fetch');
+      return [];
+    }
+
+    try {
+      const client = new GitHubClient({ token: githubToken });
+      const { owner, repo } = client.extractOwnerRepo();
+      const issues = await client.listIssues(owner, repo, {
+        labels: 'auto',
+        state: 'open',
+      });
+
+      const tasks: Task[] = issues.map((issue) => ({
+        id: `issue-${issue.number}`,
+        type: 'issue' as const,
+        priority: this.issuePriorityFromLabels(issue.labels),
+        dependencies: [],
+        estimatedDuration: 30,
+        requiredSkills: ['codegen'],
+        status: 'pending' as const,
+        metadata: {
+          issueNumber: issue.number,
+          branchName: `feature/issue-${issue.number}`,
+          files: [],
+          description: issue.body || issue.title,
+        },
+        createdAt: new Date(issue.createdAt),
+      }));
+
+      console.log(`[TaskOrchestrator] Loaded ${tasks.length} tasks from GitHub Issues`);
+      tasks.forEach(t => this.addTask(t));
+      return tasks;
+    } catch (error) {
+      console.error(`[TaskOrchestrator] Failed to load issues: ${(error as Error).message}`);
+      return [];
+    }
+  }
+
+  /**
+   * Derive priority from issue labels
+   */
+  private issuePriorityFromLabels(labels: string[]): 1 | 2 | 3 | 4 | 5 {
+    if (labels.includes('priority:critical')) return 1;
+    if (labels.includes('priority:high')) return 2;
+    if (labels.includes('priority:medium')) return 3;
+    if (labels.includes('priority:low')) return 4;
+    return 3; // default medium
   }
 
   /**

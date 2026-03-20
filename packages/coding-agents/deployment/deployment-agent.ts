@@ -544,8 +544,26 @@ export class DeploymentAgent extends BaseAgent {
 
     this.log(message);
 
-    // TODO: Integrate with Slack/Discord/Lark for notifications
-    // For now, just log
+    // Notify via GitHub Issue comment if applicable
+    const issueNumber = this.getCurrentTask()?.metadata?.issueNumber;
+    if (this.config.githubToken && issueNumber) {
+      try {
+        const { GitHubClient } = await import('../utils/github-client');
+        const client = new GitHubClient({ token: this.config.githubToken });
+        const { owner, repo } = client.extractOwnerRepo();
+        await client.createIssueComment(
+          owner, repo, issueNumber,
+          `🚀 **Deployment Complete**\n\n` +
+          `- **Environment**: ${result.environment}\n` +
+          `- **Version**: ${result.version}\n` +
+          `- **Status**: ${result.status}\n` +
+          `- **Duration**: ${Math.round(result.durationMs / 1000)}s\n` +
+          `- **URL**: ${result.deploymentUrl || 'N/A'}`
+        );
+      } catch (error) {
+        this.log(`⚠️ Failed to notify on Issue: ${(error as Error).message}`);
+      }
+    }
 
     await this.logToolInvocation(
       'notify_deployment',

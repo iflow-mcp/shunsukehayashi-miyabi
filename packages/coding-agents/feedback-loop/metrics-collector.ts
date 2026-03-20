@@ -131,7 +131,7 @@ export class MetricsCollector {
       qualityScore,
       eslintErrors: eslintResult.errorCount,
       typeScriptErrors: tscResult.totalErrors,
-      securityIssues: 0, // TODO: Implement security scan
+      securityIssues: await this.runSecurityAudit(),
       testCoverage: coverageResult.lines.pct,
       testsPassed: testResult.passed,
       testsFailed: testResult.failed,
@@ -441,6 +441,31 @@ export class MetricsCollector {
       const match = stdout.trim().match(/^\s*(\d+)/);
       return match ? parseInt(match[1], 10) : 0;
     } catch (error) {
+      return 0;
+    }
+  }
+
+  /**
+   * Run npm audit and return vulnerability count
+   */
+  private async runSecurityAudit(): Promise<number> {
+    try {
+      const { stdout } = await execAsync('npm audit --json 2>/dev/null', {
+        cwd: this.config.workingDirectory,
+        timeout: 30000,
+      });
+      const result = JSON.parse(stdout);
+      return result.metadata?.vulnerabilities?.total || 0;
+    } catch (error: any) {
+      // npm audit exits with non-zero when vulnerabilities found
+      if (error.stdout) {
+        try {
+          const result = JSON.parse(error.stdout);
+          return result.metadata?.vulnerabilities?.total || 0;
+        } catch {
+          return 0;
+        }
+      }
       return 0;
     }
   }

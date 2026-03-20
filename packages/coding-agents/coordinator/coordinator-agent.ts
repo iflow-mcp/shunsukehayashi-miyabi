@@ -808,23 +808,37 @@ export class CoordinatorAgent extends BaseAgent {
    * Fetch Issue from GitHub (or local metadata)
    */
   private async fetchIssue(task: Task): Promise<Issue | null> {
-    // Check if task has issue metadata
-    if (task.metadata?.issueNumber) {
-      // TODO: Fetch from GitHub API
-      // For now, return mock issue
-      return {
-        number: task.metadata.issueNumber,
-        title: task.title,
-        body: task.description,
-        state: 'open',
-        labels: [],
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        url: task.metadata.issueUrl || '',
-      };
+    if (!task.metadata?.issueNumber) {
+      return null;
     }
 
-    return null;
+    // Use GitHubClient if available
+    if (this.githubClient) {
+      try {
+        const { owner, repo } = this.githubClient.extractOwnerRepo();
+        this.log(`🔍 Fetching Issue #${task.metadata.issueNumber} from ${owner}/${repo}`);
+        const issue = await this.githubClient.fetchIssue(owner, repo, task.metadata.issueNumber);
+        if (issue) {
+          this.log(`✅ Issue #${task.metadata.issueNumber} fetched from GitHub API`);
+          return issue;
+        }
+        this.log(`⚠️  Issue #${task.metadata.issueNumber} not found on GitHub`);
+      } catch (error) {
+        this.log(`⚠️  GitHub API fetch failed: ${(error as Error).message}, using task metadata`);
+      }
+    }
+
+    // Fallback: construct Issue from task metadata
+    return {
+      number: task.metadata.issueNumber,
+      title: task.title,
+      body: task.description,
+      state: 'open',
+      labels: [],
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      url: task.metadata.issueUrl || '',
+    };
   }
 
   /**

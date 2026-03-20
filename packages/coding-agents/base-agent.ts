@@ -287,10 +287,37 @@ export abstract class BaseAgent {
    * Notify escalation target via GitHub
    */
   private async notifyEscalation(escalation: EscalationInfo): Promise<void> {
-    // TODO: Implement GitHub notification
-    // - Create Issue comment with @mention
-    // - Or create new escalation Issue
-    logger.info(`Escalation notification sent to ${escalation.target}`);
+    if (!this.config.githubToken) {
+      logger.info(`Escalation notification sent to ${escalation.target} (log only)`);
+      return;
+    }
+
+    try {
+      const { GitHubClient } = await import('./utils/github-client');
+      const client = new GitHubClient({ token: this.config.githubToken });
+      const { owner, repo } = client.extractOwnerRepo();
+
+      const issueNumber = this.currentTask?.metadata?.issueNumber;
+      if (issueNumber) {
+        const body = [
+          `## 🚨 Escalation: ${escalation.severity}`,
+          '',
+          `**Target**: ${escalation.target}`,
+          `**Reason**: ${escalation.reason}`,
+          `**Agent**: ${escalation.context.agentType || this.agentType}`,
+          `**Task**: ${escalation.context.taskId || 'unknown'}`,
+          `**Time**: ${escalation.timestamp}`,
+        ].join('\n');
+
+        await client.createIssueComment(owner, repo, issueNumber, body);
+        logger.info(`Escalation comment created on Issue #${issueNumber}`);
+      } else {
+        logger.info(`Escalation notification sent to ${escalation.target} (no issue number)`);
+      }
+    } catch (error) {
+      logger.warn(`Failed to create escalation comment: ${(error as Error).message}`);
+      logger.info(`Escalation notification sent to ${escalation.target} (log only)`);
+    }
   }
 
   // ============================================================================
