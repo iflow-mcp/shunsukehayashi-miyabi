@@ -98,10 +98,10 @@ export class TaskOrchestrator {
    * Derive priority from issue labels
    */
   private issuePriorityFromLabels(labels: string[]): 1 | 2 | 3 | 4 | 5 {
-    if (labels.includes('priority:critical')) return 1;
-    if (labels.includes('priority:high')) return 2;
-    if (labels.includes('priority:medium')) return 3;
-    if (labels.includes('priority:low')) return 4;
+    if (labels.includes('priority:critical')) { return 1; }
+    if (labels.includes('priority:high')) { return 2; }
+    if (labels.includes('priority:medium')) { return 3; }
+    if (labels.includes('priority:low')) { return 4; }
     return 3; // default medium
   }
 

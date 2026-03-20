@@ -309,7 +309,7 @@ export abstract class BaseAgent {
           `**Time**: ${escalation.timestamp}`,
         ].join('\n');
 
-        await client.createIssueComment(owner, repo, issueNumber, body);
+        await client.createIssueComment(owner, repo, issueNumber as number, body);
         logger.info(`Escalation comment created on Issue #${issueNumber}`);
       } else {
         logger.info(`Escalation notification sent to ${escalation.target} (no issue number)`);

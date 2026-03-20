@@ -817,7 +817,7 @@ export class CoordinatorAgent extends BaseAgent {
       try {
         const { owner, repo } = this.githubClient.extractOwnerRepo();
         this.log(`🔍 Fetching Issue #${task.metadata.issueNumber} from ${owner}/${repo}`);
-        const issue = await this.githubClient.fetchIssue(owner, repo, task.metadata.issueNumber);
+        const issue = await this.githubClient.fetchIssue(owner, repo, task.metadata.issueNumber as number);
         if (issue) {
           this.log(`✅ Issue #${task.metadata.issueNumber} fetched from GitHub API`);
           return issue;

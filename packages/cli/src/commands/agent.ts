@@ -157,7 +157,7 @@ async function getCurrentRepo(): Promise<{ owner: string; name: string } | null>
     if (match) {
       return { owner: match[1], name: match[2] };
     }
-  } catch (error) {
+  } catch (_error) {
     // Git repository not found
     return null;
   }
@@ -584,7 +584,7 @@ export async function runAgent(
 /**
  * Agent状態確認
  */
-export async function agentStatus(agentName?: AgentType): Promise<void> {
+export function agentStatus(agentName?: AgentType): void {
   console.log(chalk.cyan.bold('\n📊 Agent実行状態\n'));
 
   const table = new Table({
@@ -613,10 +613,15 @@ export async function agentStatus(agentName?: AgentType): Promise<void> {
       const diffMs = Date.now() - lastTime.getTime();
       const diffMin = Math.floor(diffMs / 60000);
 
-      if (diffMin < 1) lastRun = '1分未満';
-      else if (diffMin < 60) lastRun = `${diffMin}分前`;
-      else if (diffMin < 1440) lastRun = `${Math.floor(diffMin / 60)}時間前`;
-      else lastRun = `${Math.floor(diffMin / 1440)}日前`;
+      if (diffMin < 1) {
+        lastRun = '1分未満';
+      } else if (diffMin < 60) {
+        lastRun = `${diffMin}分前`;
+      } else if (diffMin < 1440) {
+        lastRun = `${Math.floor(diffMin / 60)}時間前`;
+      } else {
+        lastRun = `${Math.floor(diffMin / 1440)}日前`;
+      }
 
       status = diffMin < 5 ? '✅ 稼働中' : '💤 待機中';
     }
@@ -707,7 +712,7 @@ export function registerAgentCommand(program: Command): void {
     .command('status [agent-name]')
     .description('Agent実行状態確認')
     .option('--json', 'JSON形式で出力')
-    .action(async (agentName: string | undefined, options: { json?: boolean }) => {
+    .action((agentName: string | undefined, options: { json?: boolean }) => {
       if (isJsonMode() || options.json) {
         const agents: AgentType[] = agentName
           ? [agentName as AgentType]
@@ -719,6 +724,6 @@ export function registerAgentCommand(program: Command): void {
         outputSuccess({ agents: statuses }, 'Agent status retrieved');
         return;
       }
-      await agentStatus(agentName as AgentType | undefined);
+      agentStatus(agentName as AgentType | undefined);
     });
 }

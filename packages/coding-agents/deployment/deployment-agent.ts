@@ -552,7 +552,7 @@ export class DeploymentAgent extends BaseAgent {
         const client = new GitHubClient({ token: this.config.githubToken });
         const { owner, repo } = client.extractOwnerRepo();
         await client.createIssueComment(
-          owner, repo, issueNumber,
+          owner, repo, issueNumber as number,
           `🚀 **Deployment Complete**\n\n` +
           `- **Environment**: ${result.environment}\n` +
           `- **Version**: ${result.version}\n` +

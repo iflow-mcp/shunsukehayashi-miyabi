@@ -460,7 +460,7 @@ export class MetricsCollector {
       // npm audit exits with non-zero when vulnerabilities found
       if (error.stdout) {
         try {
-          const result = JSON.parse(error.stdout);
+          const result = JSON.parse(error.stdout as string);
           return result.metadata?.vulnerabilities?.total || 0;
         } catch {
           return 0;
@@ -486,7 +486,7 @@ export class MetricsCollector {
       );
 
       return parseInt(stdout.trim(), 10) || 0;
-    } catch (error) {
+    } catch (_error) {
       return 0;
     }
   }
