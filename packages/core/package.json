@@ -34,7 +34,7 @@
     "boxen": "^8.0.1"
   },
   "devDependencies": {
-    "@types/node": "^22.15.0",
+    "@types/node": "^25.5.0",
     "tsx": "^4.7.0",
     "typescript": "^5.8.3"
   },
