@@ -157,6 +157,43 @@
   "bugs": {
     "url": "https://github.com/ShunsukeHayashi/Miyabi/issues"
   },
+  "overrides": {
+    "handlebars": "4.7.9",
+    "path-to-regexp": "8.4.0",
+    "minimatch@3.1.2": {
+      "brace-expansion": "1.1.13"
+    },
+    "minimatch@9.0.3": {
+      "brace-expansion": "2.0.3"
+    },
+    "minimatch@9.0.5": {
+      "brace-expansion": "2.0.3"
+    },
+    "anymatch@3.1.3": {
+      "picomatch": "2.3.2"
+    },
+    "chokidar@3.6.0": {
+      "picomatch": "2.3.2"
+    },
+    "readdirp@3.6.0": {
+      "picomatch": "2.3.2"
+    },
+    "micromatch@4.0.8": {
+      "picomatch": "2.3.2"
+    },
+    "vitest": {
+      "picomatch": "4.0.4"
+    },
+    "tinyglobby@0.2.15": {
+      "picomatch": "4.0.4"
+    },
+    "fdir@6.5.0": {
+      "picomatch": "4.0.4"
+    },
+    "vite@7.3.0": {
+      "picomatch": "4.0.4"
+    }
+  },
   "devDependencies": {
     "@anthropic-ai/claude-code": "^2.0.73",
     "@playwright/test": "^1.56.0",

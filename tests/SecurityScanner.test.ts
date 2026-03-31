@@ -143,12 +143,29 @@ describe('SecurityScanner - Strategy Pattern', () => {
 
   describe('Strategy Pattern Benefits', () => {
     it('should run all scanners in parallel via registry', async () => {
-      await fs.promises.writeFile(testFile, `
-        const apiKey = "sk-ant-test";
-        const result = eval("code");
-      `);
+      class DelayedScanner implements SecurityScanner {
+        constructor(
+          readonly name: string,
+          private readonly delayMs: number,
+          private readonly issueCount: number
+        ) {}
 
-      const scanners = SecurityScannerRegistry.getAll();
+        async scan(): Promise<any[]> {
+          await new Promise(resolve => setTimeout(resolve, this.delayMs));
+          return Array.from({ length: this.issueCount }, (_, index) => ({
+            type: 'security',
+            severity: 'high',
+            message: `${this.name} issue ${index + 1}`,
+            scoreImpact: 20,
+          }));
+        }
+      }
+
+      const scanners: SecurityScanner[] = [
+        new DelayedScanner('ScannerA', 150, 1),
+        new DelayedScanner('ScannerB', 200, 1),
+        new DelayedScanner('ScannerC', 250, 1),
+      ];
       const startTime = Date.now();
 
       // Run all scanners in parallel (mimicking ReviewAgent behavior)
@@ -159,11 +176,11 @@ describe('SecurityScanner - Strategy Pattern', () => {
       const duration = Date.now() - startTime;
       const allIssues = results.flat();
 
-      // Should complete quickly (parallel execution)
-      expect(duration).toBeLessThan(5000);
+      // Parallel execution should stay close to the slowest scanner, not the sum.
+      expect(duration).toBeLessThan(400);
 
       // Should find issues from multiple scanners
-      expect(allIssues.length).toBeGreaterThan(0);
+      expect(allIssues).toHaveLength(3);
     });
   });
 });

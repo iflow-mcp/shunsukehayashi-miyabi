@@ -1,0 +1,7 @@
+## [2026-03-31] Dependabot alerts remediation
+- Updated transitive dependencies to patched versions (handlebars 4.7.9, path-to-regexp 8.4.x, picomatch 2.3.2/4.0.4, brace-expansion 1.1.13/2.0.3).
+- Added root overrides and updated packages/doc-generator dependency.
+- Updated packages/context-engineering/mcp-server lockfile for path-to-regexp.
+- Next steps: review remaining moderate npm audit warnings if needed.
+ - Regenerated the root lockfile with npm 10.8.2 so GitHub Actions `npm ci` matches local resolution.
+ - Stabilized `tests/SecurityScanner.test.ts` by replacing wall-clock assertions against `npm audit` with deterministic delayed scanners.
